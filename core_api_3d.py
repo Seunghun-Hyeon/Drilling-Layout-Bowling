@@ -5,8 +5,9 @@ import trimesh
 import numpy as np
 import plotly.graph_objects as go
 
-# 1. 발급받은 Tripo3D API 키 입력 (반드시 'tsk_...' 형태의 실제 키를 입력하세요)
-API_KEY = "tsk_Qm6wrBoH9PlWX_eY_c21s1-P_zdVV6oLffe2APVOp1d"
+# 1. Tripo3D API 키는 코드에 직접 쓰지 말고 환경변수 TRIPO_API_KEY로 설정하세요.
+#    PowerShell 예: $env:TRIPO_API_KEY = "tsk_..."
+API_KEY = os.environ.get("TRIPO_API_KEY", "")
 IMAGE_PATH = "code.jpg"        # 변환할 코어 이미지 파일명
 OUTPUT_GLB = "bowling_core.glb" # 저장될 3D 모델 파일명
 
@@ -129,7 +130,7 @@ def preview_glb_in_plotly(glb_path):
 
 if __name__ == "__main__":
     if not API_KEY.startswith("tsk_"):
-        raise ValueError("API_KEY 변수에 'tsk_'로 시작하는 실제 Tripo3D API 키를 입력해주세요!")
+        raise ValueError("환경변수 TRIPO_API_KEY에 'tsk_'로 시작하는 Tripo3D API 키를 설정해주세요!")
         
     token, ext = upload_image(IMAGE_PATH)
     tid = generate_3d_model(token, ext)
