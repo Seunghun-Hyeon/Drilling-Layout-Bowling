@@ -1,6 +1,14 @@
 import streamlit as st
 from config_presets import TWO_LS_PRESETS, save_presets
 
+DRILL_SPEC_DEFAULTS = {
+    "ball_weight_lb": 15.0,
+    "top_weight_oz": 2.5,
+    "finger_depth": 2.0,
+    "thumb_depth": 2.75,
+    "use_drilled_specs": True,
+}
+
 def render_sidebar(presets):
     params = {}
     with st.sidebar:
@@ -94,6 +102,23 @@ def render_sidebar(presets):
         int_grade = "대칭 코어" if int_diff < 0.005 else ("로우 MB (느린 반응)" if int_diff <= 0.020 else "하이 MB (빠른 전환)")
         st.caption(f"📊 코어 판정: **{rg_grade}** | **{diff_grade}** | **{int_grade}**")
 
+        # 드릴 후 스펙 계산용 입력 (예전 프리셋에 없는 키는 기본값으로 채움)
+        for k, v in DRILL_SPEC_DEFAULTS.items():
+            st.session_state.setdefault(k, v)
+
+        with st.expander("🔩 드릴 홀 & 볼 무게 (드릴 후 RG/Diff 계산)", expanded=False):
+            col_w1, col_w2 = st.columns(2)
+            with col_w1:
+                params["ball_weight_lb"] = st.selectbox("볼 무게 (lb)", [12.0, 13.0, 14.0, 15.0, 16.0], key="ball_weight_lb")
+            with col_w2:
+                params["top_weight_oz"] = st.number_input("지공 전 탑 웨이트 (oz)", min_value=0.0, max_value=4.0, step=0.25, format="%.2f", key="top_weight_oz")
+            params["finger_depth"] = st.slider("핑거 홀 깊이 (inch, 지름 0.90\")", 0.5, 3.5, step=0.125, format="%.3f", key="finger_depth")
+            if has_thumb:
+                params["thumb_depth"] = st.slider("엄지 홀 깊이 (inch, 지름 1.04\")", 1.0, 4.0, step=0.125, format="%.3f", key="thumb_depth")
+            else:
+                params["thumb_depth"] = 0.0
+            params["use_drilled_specs"] = st.checkbox("시뮬레이션에 드릴 후 스펙 사용", key="use_drilled_specs")
+
         params["cover_type"] = st.selectbox(
             "외피 재질 (성능 비중 60~70%)",
             [
@@ -152,6 +177,7 @@ def render_sidebar(presets):
                     "rg": st.session_state["rg"],
                     "diff": st.session_state["diff"],
                     "int_diff": st.session_state["int_diff"],
+                    **{k: st.session_state.get(k, v) for k, v in DRILL_SPEC_DEFAULTS.items()},
                     "cover_type": st.session_state["cover_type"],
                     "surface_grit": st.session_state["surface_grit"],
                     "speed_kmh": st.session_state["speed_kmh"],

@@ -5,14 +5,26 @@ from plotly.subplots import make_subplots
 from config_presets import BALL_RADIUS
 from sphere_math import move_on_sphere, get_great_circle_arc, get_surface_circle
 
+def _track_band(band, color, name, show_legend):
+    """실제 폭(TRACK_RING_WIDTH_INCH)의 트랙 링 띠 — 안쪽/바깥쪽 가장자리 두 줄로 만든 면 (화면 확대해도 실제 비율 유지)"""
+    inner, outer = band
+    return go.Surface(
+        x=np.vstack([inner[0], outer[0]]),
+        y=np.vstack([inner[1], outer[1]]),
+        z=np.vstack([inner[2], outer[2]]),
+        colorscale=[[0, color], [1, color]], showscale=False, opacity=1.0,
+        lighting=dict(ambient=1.0, diffuse=0.0, specular=0.0, fresnel=0.0),
+        hoverinfo='skip', name=name, showlegend=show_legend,
+    )
+
+
 def render_3d_charts(p, sim):
     u, v = sim["u"], sim["v"]
     fig = make_subplots(
-        rows=1, cols=2,
-        specs=[[{'type': 'scene'}, {'type': 'scene'}]],
+        rows=1, cols=1,
+        specs=[[{'type': 'scene'}]],
         subplot_titles=(
             f"[{st.session_state.get('active_preset_name', 'Custom')}] {sim['layout_summary_str']}",
-            f"60ft 레인 3D 궤적 (Skid {sim['skid_end_ft']:.0f}ft → Hook → Roll {sim['roll_start_ft']:.0f}ft)"
         )
     )
 
@@ -119,13 +131,8 @@ def render_3d_charts(p, sim):
             showscale=False, name='Flare Area (Head~Mid)'
         ), row=1, col=1)
 
-    for i, ring_pts in enumerate(pre_bp_rings):
-        fig.add_trace(go.Scatter3d(
-            x=ring_pts[0], y=ring_pts[1], z=ring_pts[2],
-            mode='lines', line=dict(color='gold', width=4.5 if i == 0 else 2.0),
-            name=f'Track: Head~Mid (0~{bp_cutoff_ft:.1f}ft)' if i == 0 else None,
-            showlegend=(i == 0)
-        ), row=1, col=1)
+    for i, band in enumerate(sim["pre_bp_bands"]):
+        fig.add_trace(_track_band(band, '#e6b800', f'Track: Head~Mid (0~{bp_cutoff_ft:.1f}ft)', i == 0), row=1, col=1)
 
     if len(post_bp_rings) >= 1:
         ribbon_post = ([pre_bp_rings[-1]] + post_bp_rings) if len(pre_bp_rings) > 0 else post_bp_rings
@@ -138,67 +145,8 @@ def render_3d_charts(p, sim):
                 showscale=False, name='Flare Area (Breakpoint 이후)'
             ), row=1, col=1)
 
-        for i, ring_pts in enumerate(post_bp_rings):
-            fig.add_trace(go.Scatter3d(
-                x=ring_pts[0], y=ring_pts[1], z=ring_pts[2],
-                mode='lines', line=dict(color='#ff1e42', width=5.0 if i == len(post_bp_rings) - 1 else 2.4),
-                name=f'Track: Breakpoint 이후 ({bp_cutoff_ft:.1f}ft~)' if i == 0 else None,
-                showlegend=(i == 0)
-            ), row=1, col=1)
-
-    # 우측 3D 레인 시각화
-    skid_end_ft = sim["skid_end_ft"]
-    roll_start_ft = sim["roll_start_ft"]
-    oil_length = p["oil_length"]
-    lane_x = np.linspace(1, 39, 20)
-
-    LX_skid, LY_skid = np.meshgrid(lane_x, np.linspace(0, skid_end_ft, 12))
-    fig.add_trace(go.Surface(
-        x=LX_skid, y=LY_skid, z=np.zeros_like(LX_skid),
-        opacity=0.45, colorscale=[[0, '#69b3a2'], [1, '#69b3a2']], showscale=False, name='Heavy Oil (Skid Zone)'
-    ), row=1, col=2)
-
-    LX_trans, LY_trans = np.meshgrid(lane_x, np.linspace(skid_end_ft, oil_length, 10))
-    fig.add_trace(go.Surface(
-        x=LX_trans, y=LY_trans, z=np.zeros_like(LX_trans),
-        opacity=0.35, colorscale=[[0, '#a8dadc'], [1, '#a8dadc']], showscale=False, name='Transition Oil'
-    ), row=1, col=2)
-
-    LX_dry, LY_dry = np.meshgrid(lane_x, np.linspace(oil_length, 60, 10))
-    fig.add_trace(go.Surface(
-        x=LX_dry, y=LY_dry, z=np.zeros_like(LX_dry),
-        opacity=0.5, colorscale=[[0, '#e9c46a'], [1, '#e9c46a']], showscale=False, name='Dry Backend'
-    ), row=1, col=2)
-
-    traj_x_arr = np.array(sim["traj_x"])
-    traj_y_arr = np.array(sim["traj_y"])
-    skid_mask = traj_y_arr <= skid_end_ft
-    hook_mask = (traj_y_arr >= skid_end_ft) & (traj_y_arr <= roll_start_ft)
-    roll_mask = traj_y_arr >= roll_start_ft
-
-    if np.any(skid_mask):
-        fig.add_trace(go.Scatter3d(
-            x=traj_x_arr[skid_mask], y=traj_y_arr[skid_mask], z=[0.5]*int(np.sum(skid_mask)),
-            mode='lines', line=dict(color='#1d3557', width=6), name='1. Skid (직진 스키드)'
-        ), row=1, col=2)
-
-    if np.any(hook_mask):
-        fig.add_trace(go.Scatter3d(
-            x=traj_x_arr[hook_mask], y=traj_y_arr[hook_mask], z=[0.5]*int(np.sum(hook_mask)),
-            mode='lines', line=dict(color='crimson', width=7), name='2. Hook (코어 활성화·꺾임)'
-        ), row=1, col=2)
-
-    if np.any(roll_mask):
-        fig.add_trace(go.Scatter3d(
-            x=traj_x_arr[roll_mask], y=traj_y_arr[roll_mask], z=[0.5]*int(np.sum(roll_mask)),
-            mode='lines', line=dict(color='#7209b7', width=7), name='3. Roll (직진 파워 롤)'
-        ), row=1, col=2)
-
-    fig.add_trace(go.Scatter3d(
-        x=[20], y=[60], z=[2.0],
-        mode='markers+text', text=['1번 핀'],
-        marker=dict(size=8, color='black'), name='Head Pin'
-    ), row=1, col=2)
+        for i, band in enumerate(sim["post_bp_bands"]):
+            fig.add_trace(_track_band(band, '#ff1e42', f'Track: Breakpoint 이후 ({bp_cutoff_ft:.1f}ft~)', i == 0), row=1, col=1)
 
     fig.update_layout(
         height=720,
@@ -209,12 +157,6 @@ def render_3d_charts(p, sim):
             yaxis=dict(title='Y (정면/후면)', range=[-5.5, 5.5]),
             zaxis=dict(title='Z (상/하)', range=[-5.5, 5.5]),
             camera=dict(eye=dict(x=0.5, y=-2.1, z=0.35))
-        ),
-        scene2=dict(
-            xaxis=dict(title='보드 (1=우, 39=좌)', range=[39, 1]),
-            yaxis=dict(title='레인 길이 (ft)', range=[0, 62]),
-            zaxis=dict(title='높이', range=[0, 10]),
-            aspectratio=dict(x=1, y=3.5, z=0.4)
         )
     )
 
